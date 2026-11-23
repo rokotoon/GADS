@@ -751,7 +751,17 @@ func (d *IOSDevice) installApp(appPath string) error {
 		d.Reset("Failed to create zipconduit connection for app installation.")
 		return err
 	}
-	if err := conn.SendFile(appPath); err != nil {
+	err = conn.SendFile(appPath)
+	_ = conn.Close()
+	if err != nil && nativeWDAFallbackEligible(config.ProviderConfig.OS, appPath, err) {
+		logger.ProviderLogger.LogWarnf("install_app_ios", "WDA zipconduit signature verification failed; retrying with Xcode devicectl for device `%s`", d.GetUDID())
+		if nativeErr := installWDANatively(appPath, d.GetUDID()); nativeErr == nil {
+			return nil
+		} else {
+			err = fmt.Errorf("zipconduit: %w; native WDA installation: %v", err, nativeErr)
+		}
+	}
+	if err != nil {
 		logger.ProviderLogger.LogInfof("install_app_ios", "Failed to send app file when installing app `%s` on device `%s`", appPath, d.GetUDID())
 		d.Reset("Failed to send app file for installation.")
 		return err
